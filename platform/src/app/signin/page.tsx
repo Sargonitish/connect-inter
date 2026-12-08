@@ -33,15 +33,17 @@ export default function SignInPage() {
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 to-blue-950 p-4">
       <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl dark:bg-slate-900">
         <h1 className="text-2xl font-bold">Sign in to ApexForge</h1>
-        <p className="mt-1 text-sm text-slate-500">Clients use Google Sign-In; Staff & Admins use invited credentials.</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Use Google Sign-In for all portals (Clients, Employees, Managers & Admins).
+        </p>
 
         <div className="mt-6">
           <button
             type="button"
             onClick={() => signIn("google", { callbackUrl: "/portal-redirect" })}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
           >
-            <span>Sign in with Google (Clients)</span>
+            <span>Continue with Google</span>
           </button>
         </div>
 

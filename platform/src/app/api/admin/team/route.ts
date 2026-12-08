@@ -8,7 +8,7 @@ import { recordAuditLog, requireSession } from "@/lib/rbac";
 const inviteStaffSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
-  password: z.string().min(8),
+  password: z.string().min(8).optional().or(z.literal("")),
   role: z.enum(["EMPLOYEE", "MANAGER"]),
   department: z.string().optional(),
   jobTitle: z.string().optional(),
@@ -49,7 +49,8 @@ export async function POST(req: NextRequest) {
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return NextResponse.json({ error: "Email already exists" }, { status: 409 });
 
-  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  const rawPassword = parsed.data.password || crypto.randomUUID();
+  const passwordHash = await bcrypt.hash(rawPassword, 12);
   const user = await prisma.user.create({
     data: {
       email,

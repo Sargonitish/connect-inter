@@ -56,6 +56,7 @@ if (process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET) {
     Google({
       clientId: process.env.AUTH_GOOGLE_ID,
       clientSecret: process.env.AUTH_GOOGLE_SECRET,
+      allowDangerousEmailAccountLinking: true,
       authorization: { params: { scope: "openid email profile" } },
     }) as never
   );
@@ -94,7 +95,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user }) {
       if (user) {
         token.sub = user.id;
-        token.role = user.role || UserRole.CLIENT;
+        const dbUser = await prisma.user.findUnique({
+          where: { id: user.id },
+          select: { role: true, status: true },
+        });
+        token.role = dbUser?.role || user.role || UserRole.CLIENT;
       } else if (token.sub && !token.role) {
         const dbUser = await prisma.user.findUnique({
           where: { id: token.sub },
