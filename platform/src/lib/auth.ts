@@ -9,6 +9,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma) as never,
+  trustHost: true,
   session: { strategy: "jwt" },
   pages: { signIn: "/signin" },
   cookies: {
