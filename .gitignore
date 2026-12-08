@@ -1,0 +1,23 @@
+# Python / Backend
+backend/.venv/
+backend/instance/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+
+# Env & OS
+.env
+.env.local
+.DS_Store
+Thumbs.db
