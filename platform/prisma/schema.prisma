@@ -1,0 +1,566 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  MANAGER
+  EMPLOYEE
+  CLIENT
+}
+
+enum AccountStatus {
+  ACTIVE
+  INVITED
+  DEACTIVATED
+}
+
+enum LeadStatus {
+  RECEIVED
+  IN_REVIEW
+  QUOTE_SENT
+  ACCEPTED
+  DECLINED
+}
+
+enum ProjectStage {
+  DISCOVERY
+  DESIGN
+  DEVELOPMENT
+  TESTING
+  LIVE
+  SUPPORT
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum FileVisibility {
+  INTERNAL
+  CLIENT_VISIBLE
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  name          String?
+  image         String?
+  passwordHash  String?
+  totpSecret    String?
+  totpEnabled   Boolean       @default(false)
+  role          UserRole      @default(CLIENT)
+  status        AccountStatus @default(ACTIVE)
+  emailVerified DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  accounts         Account[]
+  sessions         Session[]
+  clientProfile    ClientProfile?
+  employeeProfile  EmployeeProfile?
+  leads            Lead[]
+  managedProjects  Project[]           @relation("ProjectManager")
+  assignments      ProjectAssignment[]
+  assignedTasks    Task[]              @relation("TaskAssignee")
+  timeLogs         TimeLog[]
+  progressUpdates  ProgressUpdate[]
+  approvedUpdates  ProgressUpdate[]    @relation("UpdateApprover")
+  uploadedFiles    FileAsset[]
+  messages         Message[]
+  ticketsCreated   SupportTicket[]     @relation("TicketCreator")
+  ticketsAssigned  SupportTicket[]     @relation("TicketAssignee")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  leaveRequests    LeaveRequest[]
+
+  @@index([role, status])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ClientProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  companyName         String?
+  phone               String?
+  notes               String?  @db.Text
+  emailNotifications  Boolean  @default(true)
+  inAppNotifications  Boolean  @default(true)
+  deletionRequestedAt DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects Project[]
+  invoices Invoice[]
+}
+
+model EmployeeProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  department   String?
+  jobTitle     String?
+  skills       String[] @default([])
+  availability String   @default("AVAILABLE")
+  phone        String?
+  weeklyHours  Int      @default(40)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Lead {
+  id             String     @id @default(cuid())
+  userId         String?
+  name           String
+  email          String
+  phone          String?
+  company        String?
+  serviceSlug    String
+  description    String     @db.Text
+  budget         String?
+  source         String?
+  consentGiven   Boolean    @default(true)
+  status         LeadStatus @default(RECEIVED)
+  internalNotes  String?    @db.Text
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  quotes   Quote[]
+  messages Message[]
+  project  Project?
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+model Quote {
+  id         String     @id @default(cuid())
+  leadId     String
+  amount     Decimal    @db.Decimal(12, 2)
+  currency   String     @default("USD")
+  scope      String     @db.Text
+  validUntil DateTime?
+  status     LeadStatus @default(QUOTE_SENT)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+model Project {
+  id               String       @id @default(cuid())
+  leadId           String?      @unique
+  clientProfileId  String
+  projectManagerId String?
+  title            String
+  serviceType      String
+  description      String       @db.Text
+  internalNotes    String?      @db.Text
+  budget           Decimal?     @db.Decimal(12, 2)
+  stage            ProjectStage @default(DISCOVERY)
+  progressPercent  Int          @default(0)
+  startDate        DateTime?
+  targetEndDate    DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  lead           Lead?               @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  clientProfile  ClientProfile       @relation(fields: [clientProfileId], references: [id], onDelete: Cascade)
+  projectManager User?               @relation("ProjectManager", fields: [projectManagerId], references: [id], onDelete: SetNull)
+  milestones     Milestone[]
+  assignments    ProjectAssignment[]
+  tasks          Task[]
+  updates        ProgressUpdate[]
+  files          FileAsset[]
+  messages       Message[]
+  tickets        SupportTicket[]
+  invoices       Invoice[]
+  testimonial    Testimonial?
+
+  @@index([clientProfileId, stage])
+  @@index([projectManagerId])
+}
+
+model Milestone {
+  id          String    @id @default(cuid())
+  projectId   String
+  title       String
+  description String?   @db.Text
+  dueDate     DateTime?
+  completed   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model ProjectAssignment {
+  id                String   @id @default(cuid())
+  projectId         String
+  userId            String
+  roleInProject     String
+  allocationPercent Int      @default(100)
+  createdAt         DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  projectId   String
+  assigneeId  String?
+  title       String
+  description String?    @db.Text
+  status      TaskStatus @default(TODO)
+  priority    Priority   @default(MEDIUM)
+  dueDate     DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  project  Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee User?       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  timeLogs TimeLog[]
+  comments Message[]
+  files    FileAsset[]
+
+  @@index([projectId, status])
+  @@index([assigneeId, dueDate])
+}
+
+model TimeLog {
+  id        String   @id @default(cuid())
+  taskId    String
+  userId    String
+  hours     Decimal  @db.Decimal(5, 2)
+  workDate  DateTime
+  note      String?
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, workDate])
+}
+
+model ProgressUpdate {
+  id                  String    @id @default(cuid())
+  projectId           String
+  authorId            String
+  title               String
+  body                String    @db.Text
+  visibleToClient     Boolean   @default(false)
+  requestedForClient  Boolean   @default(false)
+  approvedById        String?
+  approvedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author     User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  approvedBy User?   @relation("UpdateApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, visibleToClient])
+}
+
+model FileAsset {
+  id           String         @id @default(cuid())
+  projectId    String?
+  taskId       String?
+  ticketId     String?
+  uploadedById String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String         @unique
+  category     String         @default("DELIVERABLE")
+  visibility   FileVisibility @default(INTERNAL)
+  createdAt    DateTime       @default(now())
+
+  project    Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task       Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  ticket     SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([projectId, visibility])
+}
+
+model Message {
+  id              String   @id @default(cuid())
+  authorId        String
+  projectId       String?
+  leadId          String?
+  taskId          String?
+  ticketId        String?
+  body            String   @db.Text
+  visibleToClient Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  author  User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  project Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  lead    Lead?          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  task    Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  ticket  SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+model SupportTicket {
+  id           String       @id @default(cuid())
+  projectId    String
+  createdById  String
+  assignedToId String?
+  subject      String
+  description  String       @db.Text
+  priority     Priority     @default(MEDIUM)
+  status       TicketStatus @default(OPEN)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy  User        @relation("TicketCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  assignedTo User?       @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages   Message[]
+  files      FileAsset[]
+
+  @@index([projectId, status])
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  projectId       String
+  clientProfileId String
+  amount          Decimal       @db.Decimal(12, 2)
+  currency        String        @default("USD")
+  status          InvoiceStatus @default(DRAFT)
+  dueDate         DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientProfile ClientProfile @relation(fields: [clientProfileId], references: [id], onDelete: Cascade)
+
+  @@index([clientProfileId, status])
+}
+
+model Testimonial {
+  id             String   @id @default(cuid())
+  projectId      String?  @unique
+  clientName     String
+  companyName    String?
+  rating         Int
+  feedback       String   @db.Text
+  resultSummary  String?
+  allowPublish   Boolean  @default(false)
+  approved       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([approved, allowPublish])
+}
+
+model Service {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  title        String
+  summary      String   @db.Text
+  problem      String   @db.Text
+  approach     String   @db.Text
+  deliverables String[] @default([])
+  technologies String[] @default([])
+  seoTitle     String?
+  seoDesc      String?
+  published    Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model PortfolioProject {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  serviceSlug  String
+  description  String   @db.Text
+  problem      String   @db.Text
+  solution     String   @db.Text
+  result       String   @db.Text
+  technologies String[] @default([])
+  screenshots  String[] @default([])
+  liveUrl      String?
+  githubUrl    String?
+  featured     Boolean  @default(false)
+  published    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model TeamMemberPublicProfile {
+  id        String   @id @default(cuid())
+  name      String
+  role      String
+  bio       String   @db.Text
+  avatarUrl String?
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+}
+
+model BlogPost {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  title       String
+  excerpt     String    @db.Text
+  content     String    @db.Text
+  seoTitle    String?
+  seoDesc     String?
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model FAQ {
+  id        String  @id @default(cuid())
+  category  String  @default("General")
+  question  String
+  answer    String  @db.Text
+  published Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model SiteSettings {
+  id               String   @id @default("default")
+  companyName      String   @default("ApexForge Digital")
+  tagline          String   @default("Engineering Digital Products That Scale")
+  valueProposition String   @default("We partner with ambitious businesses to design, build, and automate custom web, mobile, and AI-powered software.")
+  email            String   @default("contact@apexforgedigital.com")
+  phone            String   @default("")
+  whatsapp         String   @default("")
+  address          String   @default("")
+  primaryColor     String   @default("#2563EB")
+  secondaryColor   String   @default("#7C3AED")
+  seoTitle         String   @default("ApexForge Digital — Software, Web, App & AI Solutions")
+  seoDescription   String   @default("Custom web development, mobile apps, UI/UX design, software engineering, and AI automation.")
+  updatedAt        DateTime @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String   @db.Text
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorId      String?
+  action       String
+  resourceType String
+  resourceId   String?
+  metadata     Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
+model LeaveRequest {
+  id        String      @id @default(cuid())
+  userId    String
+  startDate DateTime
+  endDate   DateTime
+  reason    String      @db.Text
+  status    LeaveStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
